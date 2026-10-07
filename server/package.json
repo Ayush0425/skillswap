@@ -1,0 +1,15 @@
+{
+  "name": "skillswap-server",
+  "version": "1.0.0",
+  "description": "SkillSwap - Peer-to-peer skill exchange platform backend",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "seed": "node src/utils/seed.js"
+  },
+  "keywords": ["skillswap", "skill-exchange", "nodejs", "express"],
+  "author": "",
+  "license": "ISC"
+}
