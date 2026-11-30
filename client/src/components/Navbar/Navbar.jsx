@@ -13,7 +13,6 @@ import {
   ChevronDown,
   Menu,
   X,
-  LogIn,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import useAuthStore from "../../store/useAuthStore";
@@ -57,12 +56,12 @@ export default function Navbar() {
   const isActive = (path) => location.pathname === path || (path !== "/" && location.pathname.startsWith(path));
 
   return (
-    <nav className="sticky top-0 z-50 bg-white/95 border-b border-neutral-100 backdrop-blur-md">
+    <nav className="sticky top-0 z-50 bg-[#fffcf6] border-b border-neutral-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
           <Link to={isAuthenticated ? "/dashboard" : "/"} className="flex items-center gap-2.5 flex-shrink-0">
-            <div className="w-8 h-8 bg-gradient-to-br from-primary-500 to-accent-500 rounded-xl flex items-center justify-center shadow-sm">
+            <div className="w-8 h-8 bg-primary-700 rounded-xl flex items-center justify-center shadow-sm">
               <Zap size={16} className="text-white fill-white" />
             </div>
             <span className="font-display font-bold text-xl text-neutral-900 tracking-tight">
@@ -71,7 +70,7 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop Nav */}
-          <div className="hidden md:flex items-center gap-1">
+          <div className="hidden lg:flex items-center gap-0.5">
             {isAuthenticated ? (
               <>
                 {authenticatedNavItems.map(({ to, icon: Icon, label }) => (
@@ -122,9 +121,17 @@ export default function Navbar() {
                 <Link
                   to="/credits"
                   className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 rounded-full border border-amber-200/60 hover:bg-amber-100/70 transition-colors"
+                  title={`${user?.skillCredits ?? 0} available, ${user?.lockedCredits ?? 0} locked in escrow`}
                 >
                   <Star size={13} className="text-amber-500 fill-amber-500" />
-                  <span className="text-xs font-bold text-amber-800">{user?.skillCredits ?? 3} credits</span>
+                  <span className="text-xs font-bold text-amber-800">
+                    {user?.skillCredits ?? 0} credits
+                    {user?.lockedCredits > 0 && (
+                      <span className="ml-1 text-[10px] text-amber-700 font-semibold opacity-80">
+                        ({user.lockedCredits} locked)
+                      </span>
+                    )}
+                  </span>
                 </Link>
 
                 {/* Notifications */}
@@ -212,7 +219,7 @@ export default function Navbar() {
 
             {/* Mobile hamburger */}
             <button
-              className="md:hidden p-2 rounded-xl hover:bg-neutral-100 text-neutral-600"
+              className="lg:hidden p-2 rounded-xl hover:bg-neutral-100 text-neutral-600"
               onClick={() => setMenuOpen(!menuOpen)}
             >
               {menuOpen ? <X size={18} /> : <Menu size={18} />}
@@ -223,7 +230,7 @@ export default function Navbar() {
 
       {/* Mobile menu */}
       {menuOpen && (
-        <div className="md:hidden border-t border-neutral-100 px-4 py-3 flex flex-col gap-1 bg-white animate-slide-down">
+        <div className="lg:hidden border-t border-neutral-100 px-4 py-3 flex flex-col gap-1 bg-white animate-slide-down">
           {isAuthenticated ? (
             <>
               {authenticatedNavItems.map(({ to, icon: Icon, label }) => (

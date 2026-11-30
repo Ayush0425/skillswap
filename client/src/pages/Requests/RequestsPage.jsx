@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { Check, X, Clock, Users } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Check, X, Clock, Users, Calendar } from "lucide-react";
 import api from "../../services/api";
 import toast from "react-hot-toast";
 import { CardSkeleton } from "../../components/Loader/Loader";
 import { formatDistanceToNow } from "date-fns";
+import ScheduleSessionModal from "../../components/Session/ScheduleSessionModal";
 
 const STATUS_CONFIG = {
   pending:   { label: "Pending",   className: "badge-warning" },
@@ -13,7 +14,7 @@ const STATUS_CONFIG = {
   cancelled: { label: "Cancelled", className: "badge-neutral" },
 };
 
-function RequestCard({ request, type, onUpdate }) {
+function RequestCard({ request, type, onUpdate, onSchedule }) {
   const [loading, setLoading] = useState(false);
   const isReceived = type === "received";
   const other = isReceived ? request.requester : request.recipient;
@@ -140,9 +141,15 @@ function RequestCard({ request, type, onUpdate }) {
       )}
 
       {request.status === "accepted" && (
-        <div className="mt-4 pt-4 border-t border-neutral-100">
-          <Link to="/sessions" className="btn-primary btn-sm w-full text-center">
-            Schedule a Session
+        <div className="mt-4 pt-4 border-t border-neutral-100 flex gap-2">
+          <button
+            onClick={() => onSchedule(request)}
+            className="btn-primary btn-sm flex-1 flex items-center justify-center gap-1.5 shadow-sm"
+          >
+            <Calendar size={14} /> Schedule Session
+          </button>
+          <Link to="/sessions" className="btn-outline btn-sm">
+            View Sessions
           </Link>
         </div>
       )}
@@ -151,9 +158,11 @@ function RequestCard({ request, type, onUpdate }) {
 }
 
 export default function RequestsPage() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState("received");
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [schedulingRequest, setSchedulingRequest] = useState(null);
 
   const loadRequests = async () => {
     setLoading(true);
@@ -222,9 +231,22 @@ export default function RequestsPage() {
               request={req}
               type={tab}
               onUpdate={loadRequests}
+              onSchedule={(r) => setSchedulingRequest(r)}
             />
           ))}
         </div>
+      )}
+
+      {/* Schedule Modal */}
+      {schedulingRequest && (
+        <ScheduleSessionModal
+          isOpen={!!schedulingRequest}
+          onClose={() => setSchedulingRequest(null)}
+          request={schedulingRequest}
+          onSuccess={() => {
+            navigate("/sessions");
+          }}
+        />
       )}
     </div>
   );

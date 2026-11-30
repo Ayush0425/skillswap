@@ -1,17 +1,18 @@
 import { useState, useEffect, useRef } from "react";
-import { useParams, Link } from "react-router-dom";
-import { Send, ArrowLeft, Circle } from "lucide-react";
+import { useParams, useNavigate } from "react-router-dom";
+import { Send, ArrowLeft } from "lucide-react";
+import toast from "react-hot-toast";
 import api from "../../services/api";
 import useAuthStore from "../../store/useAuthStore";
 import useSocketStore from "../../store/useSocketStore";
 import { format } from "date-fns";
 import { Spinner } from "../../components/Loader/Loader";
 
-function ConversationList({ conversations, activeId, onSelect }) {
+function ConversationList({ conversations, activeId, onSelect, userId }) {
   return (
     <div className="flex flex-col">
       {conversations.map((conv) => {
-        const other = conv.participants?.find((p) => p._id !== "me");
+        const other = conv.participants?.find((p) => p._id !== userId);
         return (
           <button
             key={conv._id}
@@ -21,11 +22,11 @@ function ConversationList({ conversations, activeId, onSelect }) {
             }`}
           >
             <div className="w-10 h-10 avatar text-sm flex-shrink-0 relative">
-              {conv.participants?.[0]?.name?.charAt(0) || "?"}
+              {other?.name?.charAt(0) || "?"}
             </div>
             <div className="flex-1 min-w-0">
               <p className="font-semibold text-sm text-neutral-900 truncate">
-                {conv.participants?.map((p) => p.name).join(", ") || "Conversation"}
+                {other?.name || "Conversation"}
               </p>
               {conv.lastMessage?.content && (
                 <p className="text-xs text-neutral-500 truncate">{conv.lastMessage.content}</p>
@@ -42,7 +43,9 @@ export default function MessagesPage() {
   const { user } = useAuthStore();
   const { socket } = useSocketStore();
   const [conversations, setConversations] = useState([]);
-  const [activeConv, setActiveConv] = useState(null);
+  const { conversationId } = useParams();
+  const navigate = useNavigate();
+  const activeConv = conversations.find((item) => item._id === conversationId);
   const [messages, setMessages] = useState([]);
   const [newMsg, setNewMsg] = useState("");
   const [loading, setLoading] = useState(false);
@@ -52,81 +55,98 @@ export default function MessagesPage() {
   const typingTimeoutRef = useRef(null);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const { data } = await api.get("/messages/conversations");
-        setConversations(data.conversations || []);
-      } catch {}
-    };
-    load();
-  }, []);
+    const controller = new AbortController();
+    api.get("/messages/conversations", { signal: controller.signal })
+      .then(({ data }) => setConversations(data.conversations || []))
+      .catch(() => {
+        if (!controller.signal.aborted) toast.error("Could not load conversations");
+      });
+    return () => controller.abort();
+  }, [conversationId]);
 
   useEffect(() => {
-    if (!activeConv) return;
-    const loadMessages = async () => {
-      setLoading(true);
-      try {
-        const { data } = await api.get(`/messages/${activeConv._id}`);
-        setMessages(data.messages || []);
-      } catch {}
-      setLoading(false);
+    if (!conversationId) return;
+    const controller = new AbortController();
+    setMessages([]);
+    setNewMsg("");
+    setTyping(false);
+    setLoading(true);
+
+    const join = () => socket.emit("join_conversation", conversationId);
+    const receive = (message) => {
+      if (message.conversation !== conversationId) return;
+      setMessages((current) => current.some((item) => item._id === message._id)
+        ? current
+        : [...current, message]);
     };
-    loadMessages();
+    const startTyping = (event) => {
+      if (event.conversationId === conversationId) setTyping(true);
+    };
+    const stopTyping = (event) => {
+      if (event.conversationId === conversationId) setTyping(false);
+    };
 
-    // Join conversation room
-    socket?.emit("join_conversation", activeConv._id);
+    socket?.on("connect", join);
+    socket?.on("new_message", receive);
+    socket?.on("user_typing", startTyping);
+    socket?.on("user_stopped_typing", stopTyping);
+    if (socket?.connected) join();
 
-    // Listen for new messages
-    socket?.on("new_message", (msg) => {
-      if (msg.conversation === activeConv._id) {
-        setMessages((prev) => [...prev, msg]);
-      }
-    });
-
-    socket?.on("user_typing", () => setTyping(true));
-    socket?.on("user_stopped_typing", () => setTyping(false));
+    api.get(`/messages/${conversationId}`, { signal: controller.signal })
+      .then(({ data }) => setMessages((current) => {
+        const history = data.messages || [];
+        const ids = new Set(history.map((item) => item._id));
+        return [...history, ...current.filter((item) => !ids.has(item._id))];
+      }))
+      .catch(() => {
+        if (!controller.signal.aborted) toast.error("Could not load messages");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
 
     return () => {
-      socket?.off("new_message");
-      socket?.off("user_typing");
-      socket?.off("user_stopped_typing");
+      controller.abort();
+      clearTimeout(typingTimeoutRef.current);
+      if (socket?.connected) socket.emit("leave_conversation", conversationId);
+      socket?.off("connect", join);
+      socket?.off("new_message", receive);
+      socket?.off("user_typing", startTyping);
+      socket?.off("user_stopped_typing", stopTyping);
     };
-  }, [activeConv, socket]);
+  }, [conversationId, socket]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  const openConversation = useRef(conversationId);
+  useEffect(() => { openConversation.current = conversationId; }, [conversationId]);
+
   const sendMessage = async () => {
-    if (!newMsg.trim() || !activeConv) return;
-    const other = activeConv.participants?.find((p) => p._id !== user?._id);
+    if (!newMsg.trim() || !activeConv || sending) return;
     setSending(true);
     try {
-      // Emit via socket for real-time
-      socket?.emit("send_message", {
-        conversationId: activeConv._id,
-        senderId: user?._id,
-        receiverId: other?._id,
-        content: newMsg,
-      });
-
-      // Also via REST for persistence
-      await api.post("/messages", {
-        conversationId: activeConv._id,
-        receiverId: other?._id,
-        content: newMsg,
-      });
-
-      setNewMsg("");
-    } catch {}
-    setSending(false);
+      const { data } = await api.post("/messages", { conversationId, content: newMsg });
+      if (openConversation.current === conversationId) {
+        setMessages((current) => current.some((item) => item._id === data.message._id)
+          ? current
+          : [...current, data.message]);
+        setNewMsg((draft) => draft === newMsg ? "" : draft);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Could not send message");
+    } finally {
+      setSending(false);
+    }
   };
 
   const handleTyping = () => {
-    socket?.emit("typing_start", { conversationId: activeConv?._id, userId: user?._id });
+    if (!socket?.connected) return;
+    socket.emit("typing_start", { conversationId });
     clearTimeout(typingTimeoutRef.current);
     typingTimeoutRef.current = setTimeout(() => {
-      socket?.emit("typing_stop", { conversationId: activeConv?._id, userId: user?._id });
+      if (socket.connected) socket.emit("typing_stop", { conversationId });
     }, 1500);
   };
 
@@ -138,7 +158,7 @@ export default function MessagesPage() {
 
       <div className="card flex h-[70vh] overflow-hidden">
         {/* Sidebar */}
-        <div className="w-72 flex-shrink-0 border-r border-neutral-100 overflow-y-auto">
+        <div className={`${activeConv ? "hidden sm:block" : "w-full"} sm:w-72 flex-shrink-0 border-r border-neutral-100 overflow-y-auto`}>
           <div className="p-4 border-b border-neutral-100">
             <p className="font-semibold text-sm text-neutral-700">Conversations</p>
           </div>
@@ -151,13 +171,14 @@ export default function MessagesPage() {
             <ConversationList
               conversations={conversations}
               activeId={activeConv?._id}
-              onSelect={setActiveConv}
+              onSelect={(item) => navigate(`/messages/${item._id}`)}
+              userId={user?._id}
             />
           )}
         </div>
 
         {/* Chat area */}
-        <div className="flex-1 flex flex-col">
+        <div className={`${activeConv ? "flex" : "hidden sm:flex"} min-w-0 flex-1 flex-col`}>
           {!activeConv ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
               <div className="w-16 h-16 bg-primary-50 rounded-2xl flex items-center justify-center mb-4">
@@ -170,6 +191,9 @@ export default function MessagesPage() {
             <>
               {/* Chat header */}
               <div className="flex items-center gap-3 px-5 py-4 border-b border-neutral-100">
+                <button type="button" className="sm:hidden" aria-label="Back to conversations" onClick={() => navigate("/messages")}>
+                  <ArrowLeft size={20} />
+                </button>
                 <div className="w-9 h-9 avatar text-sm">
                   {otherUser?.name?.charAt(0) || "?"}
                 </div>
@@ -209,13 +233,16 @@ export default function MessagesPage() {
               <div className="px-4 py-3 border-t border-neutral-100 flex gap-3">
                 <input
                   type="text"
-                  className="input flex-1"
+                  className="input min-w-0 flex-1"
                   placeholder="Type a message..."
+                  aria-label="Message"
+                  maxLength={2000}
                   value={newMsg}
                   onChange={(e) => { setNewMsg(e.target.value); handleTyping(); }}
                   onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendMessage()}
                 />
                 <button
+                  aria-label="Send message"
                   onClick={sendMessage}
                   disabled={!newMsg.trim() || sending}
                   className="btn-primary px-4 py-2.5 rounded-xl"

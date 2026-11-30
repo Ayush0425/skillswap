@@ -4,11 +4,9 @@ import User from "../models/User.js";
 export const protect = async (req, res, next) => {
   try {
     // Get token from cookie or Authorization header
-    let token = req.cookies.token;
-
-    if (!token && req.headers.authorization?.startsWith("Bearer ")) {
-      token = req.headers.authorization.split(" ")[1];
-    }
+    const token = req.headers.authorization?.startsWith("Bearer ")
+      ? req.headers.authorization.slice(7).trim()
+      : req.cookies.token;
 
     if (!token) {
       return res.status(401).json({ success: false, message: "Not authorized, no token" });
@@ -37,7 +35,7 @@ export const protect = async (req, res, next) => {
 
 export const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRE,
+    expiresIn: process.env.JWT_EXPIRE || "7d",
   });
 };
 
@@ -64,6 +62,7 @@ export const sendTokenResponse = (user, statusCode, res) => {
         avatar: user.avatar,
         role: user.role,
         skillCredits: user.skillCredits,
+        lockedCredits: user.lockedCredits || 0,
         rating: user.rating,
       },
     });

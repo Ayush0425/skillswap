@@ -1,7 +1,8 @@
+import mongoose from "mongoose";
 import User from "../models/User.js";
 
 // Matching algorithm weights
-const WEIGHTS = {
+export const WEIGHTS = {
   skillMatch: 0.40,
   learningMatch: 0.30,
   availability: 0.15,
@@ -9,101 +10,358 @@ const WEIGHTS = {
   language: 0.05,
 };
 
-const calculateMatchScore = (currentUser, candidate) => {
-  let score = 0;
+/**
+ * Builds the reusable MongoDB Aggregation Pipeline for weighted candidate scoring.
+ * Executes filtering, set intersection, score calculation, sorting, and pagination
+ * directly on the database engine.
+ *
+ * @param {Object} currentUser
+ * @param {Object} options - { targetUserId, page, limit }
+ */
+export const buildMatchAggregationPipeline = (currentUser, options = {}) => {
+  const { targetUserId = null, page = 1, limit = 20 } = options;
+  const skip = (page - 1) * limit;
 
-  // 1. Skill Match — what I teach matches what they want to learn
-  const myTeachIds = currentUser.skillsToTeach.map((s) => s._id?.toString() || s.toString());
-  const theirLearnIds = candidate.skillsToLearn.map((s) => s._id?.toString() || s.toString());
-  const teachMatchCount = myTeachIds.filter((id) => theirLearnIds.includes(id)).length;
-  const teachMatchRatio = theirLearnIds.length > 0 ? teachMatchCount / theirLearnIds.length : 0;
-  score += teachMatchRatio * WEIGHTS.skillMatch * 100;
+  const currentUserId = new mongoose.Types.ObjectId(currentUser._id);
+  const myTeachIds = (currentUser.skillsToTeach || []).map(
+    (s) => new mongoose.Types.ObjectId(s._id || s)
+  );
+  const myLearnIds = (currentUser.skillsToLearn || []).map(
+    (s) => new mongoose.Types.ObjectId(s._id || s)
+  );
+  const myDays = (currentUser.availability || []).map((a) => a.day);
+  const myLanguages = currentUser.languages || [];
 
-  // 2. Learning Match — what I want to learn matches what they teach
-  const myLearnIds = currentUser.skillsToLearn.map((s) => s._id?.toString() || s.toString());
-  const theirTeachIds = candidate.skillsToTeach.map((s) => s._id?.toString() || s.toString());
-  const learnMatchCount = myLearnIds.filter((id) => theirTeachIds.includes(id)).length;
-  const learnMatchRatio = myLearnIds.length > 0 ? learnMatchCount / myLearnIds.length : 0;
-  score += learnMatchRatio * WEIGHTS.learningMatch * 100;
+  // Stage 1: $match - indexed filtering
+  let initialMatch = {
+    isActive: true,
+    isBanned: false,
+  };
 
-  // 3. Availability overlap
-  const myDays = currentUser.availability.map((a) => a.day);
-  const theirDays = candidate.availability.map((a) => a.day);
-  const overlapDays = myDays.filter((d) => theirDays.includes(d)).length;
-  const availabilityScore = myDays.length > 0 ? overlapDays / myDays.length : 0;
-  score += availabilityScore * WEIGHTS.availability * 100;
+  if (targetUserId) {
+    initialMatch._id = new mongoose.Types.ObjectId(targetUserId);
+  } else {
+    initialMatch._id = { $ne: currentUserId };
+    // Filter candidates who either teach what current user wants to learn,
+    // or want to learn what current user teaches.
+    const orFilters = [];
+    if (myLearnIds.length > 0) {
+      orFilters.push({ skillsToTeach: { $in: myLearnIds } });
+    }
+    if (myTeachIds.length > 0) {
+      orFilters.push({ skillsToLearn: { $in: myTeachIds } });
+    }
+    if (orFilters.length > 0) {
+      initialMatch.$or = orFilters;
+    }
+  }
 
-  // 4. Rating (normalize 0-5 to 0-1)
-  score += (candidate.rating / 5) * WEIGHTS.rating * 100;
+  const pipeline = [
+    { $match: initialMatch },
 
-  // 5. Language overlap
-  const myLangs = currentUser.languages || [];
-  const theirLangs = candidate.languages || [];
-  const langOverlap = myLangs.filter((l) => theirLangs.includes(l)).length;
-  const langScore = myLangs.length > 0 ? langOverlap / myLangs.length : 0.5;
-  score += langScore * WEIGHTS.language * 100;
+    // Stage 2: $addFields with $setIntersection directly in MongoDB
+    {
+      $addFields: {
+        teachOverlap: {
+          $setIntersection: [{ $ifNull: ["$skillsToLearn", []] }, myTeachIds],
+        },
+        learnOverlap: {
+          $setIntersection: [{ $ifNull: ["$skillsToTeach", []] }, myLearnIds],
+        },
+        dayOverlap: {
+          $setIntersection: [{ $ifNull: ["$availability.day", []] }, myDays],
+        },
+        langOverlap: {
+          $setIntersection: [{ $ifNull: ["$languages", []] }, myLanguages],
+        },
+        candidateLearnCount: { $size: { $ifNull: ["$skillsToLearn", []] } },
+      },
+    },
 
-  return Math.round(Math.min(score, 100));
+    // Stage 3: Calculate overlap array sizes
+    {
+      $addFields: {
+        teachMatchCount: { $size: "$teachOverlap" },
+        learnMatchCount: { $size: "$learnOverlap" },
+        availOverlapCount: { $size: "$dayOverlap" },
+        langOverlapCount: { $size: "$langOverlap" },
+      },
+    },
+
+    // Stage 4: Calculate weighted scores according to system formula
+    {
+      $addFields: {
+        // 40% teach score: what I teach matches what they want to learn
+        teachScore: {
+          $cond: [
+            { $gt: ["$candidateLearnCount", 0] },
+            {
+              $multiply: [
+                { $divide: ["$teachMatchCount", "$candidateLearnCount"] },
+                WEIGHTS.skillMatch * 100,
+              ],
+            },
+            0,
+          ],
+        },
+        // 30% learn score: what I want to learn matches what they teach
+        learnScore: {
+          $cond: [
+            { $gt: [myLearnIds.length, 0] },
+            {
+              $multiply: [
+                { $divide: ["$learnMatchCount", myLearnIds.length] },
+                WEIGHTS.learningMatch * 100,
+              ],
+            },
+            0,
+          ],
+        },
+        // 15% availability score: overlap in scheduled weekdays
+        availScore: {
+          $cond: [
+            { $gt: [myDays.length, 0] },
+            {
+              $multiply: [
+                { $divide: ["$availOverlapCount", myDays.length] },
+                WEIGHTS.availability * 100,
+              ],
+            },
+            0,
+          ],
+        },
+        // 10% rating score (normalized 0-5)
+        ratingScore: {
+          $multiply: [
+            { $divide: [{ $ifNull: ["$rating", 0] }, 5] },
+            WEIGHTS.rating * 100,
+          ],
+        },
+        // 5% language score
+        langScore: {
+          $cond: [
+            { $gt: [myLanguages.length, 0] },
+            {
+              $multiply: [
+                { $divide: ["$langOverlapCount", myLanguages.length] },
+                WEIGHTS.language * 100,
+              ],
+            },
+            2.5, // neutral 50% if user has no languages listed
+          ],
+        },
+      },
+    },
+
+    // Stage 5: Compute final rounded match score (capped at 100)
+    {
+      $addFields: {
+        matchScore: {
+          $round: [
+            {
+              $min: [
+                100,
+                {
+                  $add: [
+                    "$teachScore",
+                    "$learnScore",
+                    "$availScore",
+                    "$ratingScore",
+                    "$langScore",
+                  ],
+                },
+              ],
+            },
+            0,
+          ],
+        },
+      },
+    },
+  ];
+
+  // If this is for batch feed, filter out scores <= 10, sort, and paginate with facet
+  if (!targetUserId) {
+    pipeline.push(
+      { $match: { matchScore: { $gte: 10 } } },
+      {
+        $sort: {
+          matchScore: -1,
+          rating: -1,
+          totalRatings: -1,
+        },
+      },
+      {
+        $facet: {
+          metadata: [{ $count: "total" }],
+          data: [
+            { $skip: skip },
+            { $limit: limit },
+            {
+              $lookup: {
+                from: "skills",
+                localField: "skillsToTeach",
+                foreignField: "_id",
+                as: "skillsToTeach",
+              },
+            },
+            {
+              $lookup: {
+                from: "skills",
+                localField: "skillsToLearn",
+                foreignField: "_id",
+                as: "skillsToLearn",
+              },
+            },
+            {
+              $lookup: {
+                from: "skills",
+                localField: "teachOverlap",
+                foreignField: "_id",
+                as: "teachMatchSkills",
+              },
+            },
+            {
+              $lookup: {
+                from: "skills",
+                localField: "learnOverlap",
+                foreignField: "_id",
+                as: "learnMatchSkills",
+              },
+            },
+            {
+              $project: {
+                password: 0,
+                resetPasswordToken: 0,
+                resetPasswordExpire: 0,
+                __v: 0,
+              },
+            },
+          ],
+        },
+      }
+    );
+  } else {
+    // Single user target lookup
+    pipeline.push(
+      {
+        $lookup: {
+          from: "skills",
+          localField: "skillsToTeach",
+          foreignField: "_id",
+          as: "skillsToTeach",
+        },
+      },
+      {
+        $lookup: {
+          from: "skills",
+          localField: "skillsToLearn",
+          foreignField: "_id",
+          as: "skillsToLearn",
+        },
+      },
+      {
+        $lookup: {
+          from: "skills",
+          localField: "teachOverlap",
+          foreignField: "_id",
+          as: "teachMatchSkills",
+        },
+      },
+      {
+        $lookup: {
+          from: "skills",
+          localField: "learnOverlap",
+          foreignField: "_id",
+          as: "learnMatchSkills",
+        },
+      },
+      {
+        $project: {
+          password: 0,
+          resetPasswordToken: 0,
+          resetPasswordExpire: 0,
+          __v: 0,
+        },
+      }
+    );
+  }
+
+  return pipeline;
 };
 
-// @desc    Get matches for current user
+// @desc    Get matches for current user via high-performance MongoDB Aggregation Pipeline
 // @route   GET /api/matches
 // @access  Private
 export const getMatches = async (req, res, next) => {
   try {
-    const currentUser = await User.findById(req.user._id)
-      .populate("skillsToTeach")
-      .populate("skillsToLearn");
+    const currentUser = await User.findById(req.user._id).select(
+      "skillsToTeach skillsToLearn availability languages"
+    );
 
-    if (!currentUser.skillsToTeach.length && !currentUser.skillsToLearn.length) {
+    if (!currentUser) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    if (
+      (!currentUser.skillsToTeach || currentUser.skillsToTeach.length === 0) &&
+      (!currentUser.skillsToLearn || currentUser.skillsToLearn.length === 0)
+    ) {
       return res.status(200).json({
         success: true,
         message: "Add skills to teach and learn to find matches",
+        count: 0,
+        total: 0,
+        page: 1,
+        pages: 0,
         matches: [],
       });
     }
 
-    // Get potential candidates
-    const myTeachIds = currentUser.skillsToTeach.map((s) => s._id);
-    const myLearnIds = currentUser.skillsToLearn.map((s) => s._id);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
 
-    const candidates = await User.find({
-      _id: { $ne: req.user._id },
-      isActive: true,
-      isBanned: false,
-      $or: [
-        { skillsToLearn: { $in: myTeachIds } }, // They want what I teach
-        { skillsToTeach: { $in: myLearnIds } },  // They teach what I want
-      ],
-    })
-      .populate("skillsToTeach", "name category")
-      .populate("skillsToLearn", "name category")
-      .select("-password")
-      .limit(50);
+    const pipeline = buildMatchAggregationPipeline(currentUser, { page, limit });
+    const aggregateResult = await User.aggregate(pipeline);
 
-    // Calculate match scores
-    const matches = candidates
-      .map((candidate) => ({
-        user: candidate,
-        matchScore: calculateMatchScore(currentUser, candidate),
-        teachMatches: currentUser.skillsToTeach
-          .filter((s) =>
-            candidate.skillsToLearn.some((sl) => sl._id.toString() === s._id.toString())
-          )
-          .map((s) => s.name),
-        learnMatches: currentUser.skillsToLearn
-          .filter((s) =>
-            candidate.skillsToTeach.some((st) => st._id.toString() === s._id.toString())
-          )
-          .map((s) => s.name),
-      }))
-      .filter((m) => m.matchScore > 10)
-      .sort((a, b) => b.matchScore - a.matchScore)
-      .slice(0, 20);
+    const facet = aggregateResult[0] || { metadata: [], data: [] };
+    const total = facet.metadata[0]?.total || 0;
+    const candidates = facet.data || [];
+
+    const matches = candidates.map((candidate) => ({
+      user: {
+        _id: candidate._id,
+        name: candidate.name,
+        email: candidate.email,
+        avatar: candidate.avatar,
+        bio: candidate.bio,
+        location: candidate.location,
+        experienceLevel: candidate.experienceLevel,
+        rating: candidate.rating,
+        totalRatings: candidate.totalRatings,
+        totalSessions: candidate.totalSessions,
+        languages: candidate.languages,
+        availability: candidate.availability,
+        skillsToTeach: candidate.skillsToTeach,
+        skillsToLearn: candidate.skillsToLearn,
+      },
+      matchScore: candidate.matchScore,
+      teachMatches: (candidate.teachMatchSkills || []).map((s) => s.name),
+      learnMatches: (candidate.learnMatchSkills || []).map((s) => s.name),
+      breakdown: {
+        skillMatch: Math.round(candidate.teachScore || 0),
+        learningMatch: Math.round(candidate.learnScore || 0),
+        availability: Math.round(candidate.availScore || 0),
+        rating: Math.round(candidate.ratingScore || 0),
+        language: Math.round(candidate.langScore || 0),
+      },
+    }));
 
     res.status(200).json({
       success: true,
       count: matches.length,
+      total,
+      page,
+      pages: Math.ceil(total / limit),
       matches,
     });
   } catch (error) {
@@ -111,44 +369,46 @@ export const getMatches = async (req, res, next) => {
   }
 };
 
-// @desc    Get match score for a specific user
+// @desc    Get match score for a specific user via database aggregation
 // @route   GET /api/matches/:userId
 // @access  Private
 export const getMatchScore = async (req, res, next) => {
   try {
-    const currentUser = await User.findById(req.user._id)
-      .populate("skillsToTeach")
-      .populate("skillsToLearn");
+    const currentUser = await User.findById(req.user._id).select(
+      "skillsToTeach skillsToLearn availability languages"
+    );
 
-    const targetUser = await User.findById(req.params.userId)
-      .populate("skillsToTeach", "name category")
-      .populate("skillsToLearn", "name category");
-
-    if (!targetUser) {
+    if (!currentUser) {
       return res.status(404).json({ success: false, message: "User not found" });
     }
 
-    const matchScore = calculateMatchScore(currentUser, targetUser);
+    if (!mongoose.Types.ObjectId.isValid(req.params.userId)) {
+      return res.status(400).json({ success: false, message: "Invalid user ID" });
+    }
 
-    const teachMatches = currentUser.skillsToTeach
-      .filter((s) => targetUser.skillsToLearn.some((sl) => sl._id.toString() === s._id.toString()))
-      .map((s) => s.name);
+    const pipeline = buildMatchAggregationPipeline(currentUser, {
+      targetUserId: req.params.userId,
+    });
 
-    const learnMatches = currentUser.skillsToLearn
-      .filter((s) => targetUser.skillsToTeach.some((st) => st._id.toString() === s._id.toString()))
-      .map((s) => s.name);
+    const results = await User.aggregate(pipeline);
+
+    if (!results || results.length === 0) {
+      return res.status(404).json({ success: false, message: "User not found or inactive" });
+    }
+
+    const candidate = results[0];
 
     res.status(200).json({
       success: true,
-      matchScore,
-      teachMatches,
-      learnMatches,
+      matchScore: candidate.matchScore,
+      teachMatches: (candidate.teachMatchSkills || []).map((s) => s.name),
+      learnMatches: (candidate.learnMatchSkills || []).map((s) => s.name),
       breakdown: {
-        skillMatch: Math.round(WEIGHTS.skillMatch * 100),
-        learningMatch: Math.round(WEIGHTS.learningMatch * 100),
-        availability: Math.round(WEIGHTS.availability * 100),
-        rating: Math.round(WEIGHTS.rating * 100),
-        language: Math.round(WEIGHTS.language * 100),
+        skillMatch: Math.round(candidate.teachScore || 0),
+        learningMatch: Math.round(candidate.learnScore || 0),
+        availability: Math.round(candidate.availScore || 0),
+        rating: Math.round(candidate.ratingScore || 0),
+        language: Math.round(candidate.langScore || 0),
       },
     });
   } catch (error) {

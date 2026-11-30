@@ -1,161 +1,202 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Star,
-  Zap,
-  ArrowRight,
-  TrendingUp,
-  Award,
-  Clock,
-  ShieldCheck,
-  CheckCircle,
-  HelpCircle,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, CircleHelp, Clock3, LockKeyhole, Plus, Wallet } from "lucide-react";
 import useAuthStore from "../../store/useAuthStore";
+import api from "../../services/api";
+
+let checkoutScript;
+
+function loadCheckout() {
+  if (window.Razorpay) return Promise.resolve();
+  if (!checkoutScript) {
+    checkoutScript = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.onload = resolve;
+      script.onerror = () => {
+        script.remove();
+        checkoutScript = undefined;
+        reject(new Error("Could not load checkout. Check your connection and try again."));
+      };
+      document.head.append(script);
+    });
+  }
+  return checkoutScript;
+}
+
+function formatAmount({ amount, currency }) {
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(amount / 100);
+}
 
 export default function CreditsPage() {
-  const { user } = useAuthStore();
-  const credits = user?.skillCredits ?? 3;
+  const { user, updateUser } = useAuthStore();
+  const [checkout, setCheckout] = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const buying = useRef(false);
+
+  const refresh = useCallback(async (signal) => {
+    try {
+      const [pack, history, recent, account] = await Promise.all([
+        api.get("/credits/pack", { signal }),
+        api.get("/users/me/credits", { signal }),
+        api.get("/credits/orders", { signal }),
+        api.get("/auth/me", { signal }),
+      ]);
+      if (signal?.aborted) return;
+      setCheckout(pack.data);
+      setTransactions(history.data.transactions);
+      setOrders(recent.data.orders);
+      updateUser(account.data.user);
+      setLoadError("");
+    } catch {
+      if (!signal?.aborted) setLoadError("Could not load your credit activity.");
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, [updateUser]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    refresh(controller.signal);
+    return () => controller.abort();
+  }, [refresh]);
+
+  const buyCredits = async () => {
+    if (buying.current) return;
+    buying.current = true;
+    setBusy(true);
+    setNotice("");
+    const reset = () => {
+      buying.current = false;
+      setBusy(false);
+    };
+
+    try {
+      await loadCheckout();
+      const { data } = await api.post("/credits/orders");
+      const payment = new window.Razorpay({
+        key: data.key,
+        order_id: data.orderId,
+        amount: data.amount,
+        currency: data.currency,
+        name: "SkillSwap",
+        description: data.credits + " Skill Credits",
+        prefill: { name: user?.name ?? "", email: user?.email ?? "" },
+        theme: { color: "#174c43" },
+        handler: async (result) => {
+          try {
+            const { data: confirmation } = await api.post("/credits/verify", result);
+            setNotice(confirmation.status === "credited"
+              ? confirmation.credits + " credits added to your balance."
+              : "Payment is awaiting confirmation. Refresh activity shortly to check your balance.");
+          } catch {
+            setNotice("Payment confirmation is pending. Check recent orders before trying again.");
+          } finally {
+            await refresh();
+            reset();
+          }
+        },
+        modal: { ondismiss: () => { reset(); refresh(); } },
+      });
+
+      payment.on("payment.failed", () => {
+        setNotice("Payment did not go through. You can retry in checkout.");
+      });
+      payment.open();
+    } catch (error) {
+      setNotice(error.response?.data?.message || error.message || "Unable to open checkout.");
+      reset();
+    }
+  };
+
+  const recentPending = orders.filter((order) => order.status === "pending");
+  const canPay = Boolean(checkout && checkout.mode !== "unavailable");
+  const available = user?.skillCredits ?? 0;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
-      {/* Top Banner Card */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 via-primary-600 to-purple-700 text-white p-8 sm:p-10 shadow-xl mb-10">
-        <div className="absolute right-0 top-0 translate-x-10 -translate-y-10 w-80 h-80 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/20 rounded-full text-xs font-semibold backdrop-blur-md mb-4 text-amber-200">
-              <Zap size={13} className="fill-amber-300 text-amber-300" />
-              SkillSwap Economy
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-              Your Skill Credits
-            </h1>
-            <p className="mt-2 text-indigo-100 text-sm sm:text-base max-w-xl">
-              Credits allow you to book 1-on-1 learning sessions with any teacher across the platform. Teach sessions to earn more credits!
-            </p>
-          </div>
-
-          <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-6 text-center sm:min-w-[220px]">
-            <span className="text-xs font-semibold text-indigo-200 uppercase tracking-wider block mb-1">
-              Available Balance
-            </span>
-            <div className="flex items-center justify-center gap-2">
-              <Star size={32} className="text-amber-300 fill-amber-300 animate-pulse" />
-              <span className="text-5xl font-black font-display tracking-tight text-white">
-                {credits}
-              </span>
-            </div>
-            <span className="text-xs text-indigo-200 mt-2 block">
-              Skill Credits
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* How it works 3-step grid */}
-      <div className="mb-12">
-        <h2 className="text-xl font-bold text-neutral-900 mb-6 flex items-center gap-2">
-          <HelpCircle size={20} className="text-primary-600" />
-          How The Credit System Works
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="card p-6 border-l-4 border-l-emerald-500">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
-              <TrendingUp size={20} />
-            </div>
-            <h3 className="font-bold text-base text-neutral-900 mb-2">
-              1. Teach & Earn (+1)
-            </h3>
-            <p className="text-xs text-neutral-600 leading-relaxed">
-              Accept session requests from learners. Once the session is completed and marked done, you receive +1 Skill Credit directly to your balance.
-            </p>
-          </div>
-
-          <div className="card p-6 border-l-4 border-l-primary-500">
-            <div className="w-10 h-10 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center mb-4">
-              <Clock size={20} />
-            </div>
-            <h3 className="font-bold text-base text-neutral-900 mb-2">
-              2. Learn & Redeem (-1)
-            </h3>
-            <p className="text-xs text-neutral-600 leading-relaxed">
-              When you send a swap request to learn a skill from someone, 1 Skill Credit is held and transferred upon session confirmation.
-            </p>
-          </div>
-
-          <div className="card p-6 border-l-4 border-l-amber-500">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4">
-              <Award size={20} />
-            </div>
-            <h3 className="font-bold text-base text-neutral-900 mb-2">
-              3. Starter Bonus (+3)
-            </h3>
-            <p className="text-xs text-neutral-600 leading-relaxed">
-              Every newly registered member receives 3 free starter credits immediately so you can jump in and schedule your first lessons without delay.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Reputation Tiers */}
-      <div className="card p-6 sm:p-8 mb-10">
-        <h2 className="text-lg font-bold text-neutral-900 mb-2 flex items-center gap-2">
-          <Award size={20} className="text-accent-500" />
-          Community Reputation & Badges
-        </h2>
-        <p className="text-xs text-neutral-500 mb-6">
-          High rating teachers receive priority discovery ranking and higher visibility on the Matches feed.
-        </p>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-100">
-            <div className="text-xs font-bold text-neutral-500 uppercase">Tier 1</div>
-            <h4 className="font-bold text-sm text-neutral-900 mt-1">New Swapper</h4>
-            <p className="text-xs text-neutral-500 mt-1">1–3 completed sessions</p>
-            <div className="mt-3 inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-neutral-200 text-neutral-700">
-              Bronze Badge
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-primary-50/50 border border-primary-100">
-            <div className="text-xs font-bold text-primary-600 uppercase">Tier 2</div>
-            <h4 className="font-bold text-sm text-neutral-900 mt-1">Active Mentor</h4>
-            <p className="text-xs text-neutral-500 mt-1">4–10 completed sessions & 4.5+ rating</p>
-            <div className="mt-3 inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-primary-100 text-primary-700">
-              Silver Badge
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-amber-50/50 border border-amber-100">
-            <div className="text-xs font-bold text-amber-600 uppercase">Tier 3</div>
-            <h4 className="font-bold text-sm text-neutral-900 mt-1">Master Swapper</h4>
-            <p className="text-xs text-neutral-500 mt-1">10+ completed sessions & 4.8+ rating</p>
-            <div className="mt-3 inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800">
-              Gold Badge
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Action CTA */}
-      <div className="flex flex-col sm:flex-row items-center justify-between p-6 rounded-2xl bg-neutral-900 text-white gap-4">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <header className="flex items-start justify-between flex-wrap gap-4 mb-7">
         <div>
-          <h3 className="font-bold text-base">Looking to earn more credits?</h3>
-          <p className="text-xs text-neutral-400 mt-0.5">
-            Update your teaching skills and profile bio so others can easily find and request you.
-          </p>
+          <h1 className="section-title text-4xl sm:text-5xl">Skill Credits</h1>
+          <p className="mt-2 text-neutral-600">One credit books a 30-minute session. Your credits never expire.</p>
         </div>
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          <Link to="/profile" className="btn-outline text-neutral-900 bg-white hover:bg-neutral-100 text-xs w-full sm:w-auto">
-            Update Skills
+        <Link to="/discover" className="btn-outline">Find a session <ArrowUpRight size={16} /></Link>
+      </header>
+
+      <div className="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
+        <section className="credit-balance">
+          <div className="flex items-center gap-2 text-sm font-semibold"><Wallet size={17} /> Your balance</div>
+          <div className="credit-balance-number">{available}</div>
+          <p className="text-sm">Available to book</p>
+          <div className="credit-balance-line"><LockKeyhole size={15} /> {user?.lockedCredits ?? 0} held for booked sessions</div>
+        </section>
+
+        <section className="card p-6 sm:p-7 flex flex-col gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-2xl">Buy credits</h2>
+              <p className="text-sm text-neutral-600 mt-1">Top up when you’re ready to book again.</p>
+            </div>
+            <span className="stat-icon bg-primary-50 text-primary-700"><Plus size={22} /></span>
+          </div>
+          {checkout && (
+            <div className="flex justify-between items-center gap-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+              <p className="font-semibold text-neutral-900">{checkout.pack.credits} Skill Credits</p>
+              <strong className="text-xl text-neutral-900">{formatAmount(checkout.pack)}</strong>
+            </div>
+          )}
+          {checkout?.mode === "test" && <p className="text-sm text-neutral-600">Test checkout uses simulated payments.</p>}
+          {checkout?.mode === "unavailable" && <p className="text-sm text-neutral-600">Online checkout is currently unavailable.</p>}
+          {checkout && <button onClick={buyCredits} disabled={!canPay || busy} className="btn-primary w-full">
+            {busy ? "Checkout in progress…" : checkout.mode === "test" ? "Open test checkout" : "Continue to checkout"} <ArrowRight size={16} />
+          </button>}
+          <Link to="/profile" className="text-sm font-semibold inline-flex items-center gap-2">
+            Add a teaching skill to earn credits <ArrowUpRight size={14} />
           </Link>
-          <Link to="/discover" className="btn-primary text-xs w-full sm:w-auto gap-1">
-            Find Swaps <ArrowRight size={14} />
-          </Link>
-        </div>
+        </section>
       </div>
+
+      {notice && <p role="status" className="card p-4 text-sm mt-5">{notice}</p>}
+
+      <section className="card mt-6 p-6 sm:p-7">
+        <div className="flex items-start justify-between flex-wrap gap-3 mb-4">
+          <div><h2 className="text-2xl">Recent activity</h2><p className="text-sm text-neutral-600 mt-1">Bookings, refunds, teaching credits, and top-ups.</p></div>
+          <button className="btn-outline btn-sm" onClick={() => refresh()}>Refresh activity</button>
+        </div>
+        {loadError && <p role="alert" className="text-sm text-neutral-600">{loadError}</p>}
+        {loading && <p className="text-sm text-neutral-600">Loading credit activity…</p>}
+        {!loading && !loadError && transactions.length === 0 && recentPending.length === 0 && (
+          <p className="text-sm text-neutral-600 py-3">No credit activity yet.</p>
+        )}
+        <ul className="divide-y divide-neutral-100">
+          {recentPending.map((order) => (
+            <li key={order._id} className="flex justify-between items-center gap-4 py-3">
+              <div><p className="text-sm font-semibold">{order.mode === "test" ? "Test top-up" : "Top-up"} · {formatAmount(order)}</p>
+                <time dateTime={order.createdAt} className="text-xs text-neutral-600">{new Date(order.createdAt).toLocaleDateString()}</time></div>
+              <span className="badge-warning"><Clock3 size={12} /> Awaiting payment confirmation</span>
+            </li>
+          ))}
+          {transactions.map((transaction) => (
+            <li key={transaction._id} className="flex justify-between items-center gap-4 py-3">
+              <div><p className="text-sm font-semibold">{transaction.description}</p>
+                <time dateTime={transaction.createdAt} className="text-xs text-neutral-600">{new Date(transaction.createdAt).toLocaleDateString()}</time></div>
+              <div className="text-right shrink-0">
+                <p className={"font-bold tabular-nums " + (transaction.amount > 0 ? "text-primary-700" : "text-neutral-900")}>{transaction.amount > 0 ? "+" : ""}{transaction.amount}</p>
+                <p className="text-xs text-neutral-600">{transaction.balanceAfter} available</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <p className="text-sm text-neutral-600 mt-5 flex items-start gap-2">
+        <CircleHelp size={17} className="shrink-0" /> Cancelling a session returns the held credit to your SkillSwap balance.
+      </p>
     </div>
   );
 }

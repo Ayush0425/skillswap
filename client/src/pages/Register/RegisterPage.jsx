@@ -52,7 +52,7 @@ export default function RegisterPage() {
   return (
     <div className="min-h-screen bg-gradient-hero flex">
       {/* Left */}
-      <div className="hidden lg:flex flex-col justify-between w-1/2 bg-gradient-to-br from-primary-600 to-primary-800 p-12 text-white">
+      <div className="hidden lg:flex flex-col justify-between w-1/2 bg-primary-900 p-12 text-white">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
             <Zap size={20} className="fill-white text-white" />

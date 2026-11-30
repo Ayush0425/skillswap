@@ -33,12 +33,24 @@ const sessionSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    startMinutes: {
+      type: Number,
+      required: true,
+    },
+    endMinutes: {
+      type: Number,
+      required: true,
+    },
     status: {
       type: String,
-      enum: ["scheduled", "in_progress", "completed", "cancelled"],
+      enum: ["scheduled", "in_progress", "completed", "cancelled", "disputed"],
       default: "scheduled",
     },
     meetingLink: {
+      type: String,
+      default: "",
+    },
+    roomName: {
       type: String,
       default: "",
     },
@@ -46,9 +58,48 @@ const sessionSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    creditLocked: {
+      type: Boolean,
+      default: false, // 1 credit locked in escrow from learner
+    },
     creditsTransferred: {
       type: Boolean,
       default: false,
+    },
+    teacherConfirmed: {
+      type: Boolean,
+      default: false,
+    },
+    teacherConfirmedAt: {
+      type: Date,
+    },
+    learnerConfirmed: {
+      type: Boolean,
+      default: false,
+    },
+    learnerConfirmedAt: {
+      type: Date,
+    },
+    autoReleaseAt: {
+      type: Date, // Scheduled 24h auto-release when teacher confirms first
+    },
+    completedAt: {
+      type: Date,
+    },
+    isDisputed: {
+      type: Boolean,
+      default: false,
+    },
+    disputeReason: {
+      type: String,
+      default: "",
+    },
+    disputedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+    disputedAt: {
+      type: Date,
     },
     teacherReviewed: {
       type: Boolean,
@@ -61,6 +112,11 @@ const sessionSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Indexes for conflict checks and query speed
+sessionSchema.index({ teacher: 1, date: 1, status: 1 });
+sessionSchema.index({ learner: 1, date: 1, status: 1 });
+sessionSchema.index({ autoReleaseAt: 1, status: 1 });
 
 const Session = mongoose.model("Session", sessionSchema);
 export default Session;

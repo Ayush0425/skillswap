@@ -1,3 +1,4 @@
+import CreditTransaction from "../models/CreditTransaction.js";
 import User from "../models/User.js";
 
 // @desc    Get all users (with search/filter)
@@ -18,6 +19,8 @@ export const getUsers = async (req, res, next) => {
     } = req.query;
 
     const query = { isActive: true, isBanned: false };
+    const pageSize = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 12));
+    const pageNumber = Math.max(1, Number.parseInt(page, 10) || 1);
 
     // Text search by name
     if (search) {
@@ -39,29 +42,27 @@ export const getUsers = async (req, res, next) => {
       const { default: Skill } = await import("../models/Skill.js");
       const skillDocs = await Skill.find({ name: { $regex: skill, $options: "i" } });
       const skillIds = skillDocs.map((s) => s._id);
-      if (skillIds.length > 0) {
-        skillFilter = { $or: [{ skillsToTeach: { $in: skillIds } }, { skillsToLearn: { $in: skillIds } }] };
-        Object.assign(query, skillFilter);
-      }
+      skillFilter = { $or: [{ skillsToTeach: { $in: skillIds } }, { skillsToLearn: { $in: skillIds } }] };
+      query.$and = [skillFilter];
     }
 
-    const skip = (page - 1) * limit;
+    const skip = (pageNumber - 1) * pageSize;
     const total = await User.countDocuments(query);
 
     const users = await User.find(query)
-      .select("-password")
+      .select("-email -password -resetPasswordToken -resetPasswordExpire")
       .populate("skillsToTeach", "name category")
       .populate("skillsToLearn", "name category")
       .sort({ rating: -1, totalSessions: -1 })
       .skip(skip)
-      .limit(parseInt(limit));
+      .limit(pageSize);
 
     res.status(200).json({
       success: true,
       count: users.length,
       total,
-      pages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
+      pages: Math.ceil(total / pageSize),
+      currentPage: pageNumber,
       users,
     });
   } catch (error) {
@@ -75,7 +76,7 @@ export const getUsers = async (req, res, next) => {
 export const getUserById = async (req, res, next) => {
   try {
     const user = await User.findById(req.params.id)
-      .select("-password -resetPasswordToken -resetPasswordExpire")
+      .select("-email -password -resetPasswordToken -resetPasswordExpire")
       .populate("skillsToTeach", "name category description")
       .populate("skillsToLearn", "name category description");
 
@@ -149,9 +150,31 @@ export const updateSkills = async (req, res, next) => {
 // @desc    Change password
 // @route   PATCH /api/users/password
 // @access  Private
+export const getCreditHistory = async (req, res, next) => {
+  try {
+    const transactions = await CreditTransaction.find({ user: req.user._id })
+      .select("amount type description balanceAfter createdAt")
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(30);
+    res.json({ success: true, transactions });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const changePassword = async (req, res, next) => {
   try {
-    const { currentPassword, newPassword } = req.body;
+    const { currentPassword, newPassword } = req.body ?? {};
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string" ||
+        newPassword.length < 12 || Buffer.byteLength(newPassword, "utf8") > 72) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter your current password and a new password of at least 12 characters and at most 72 bytes.",
+      });
+    }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({ success: false, message: "Choose a different new password." });
+    }
 
     const user = await User.findById(req.user._id).select("+password");
 

@@ -1,14 +1,14 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
-  Star, MapPin, Globe, Award, Calendar, MessageSquare,
-  Zap, Edit, Plus, Check, X
+  Star, MapPin, Globe, Award, MessageSquare,
+  Zap, Edit, Check, LockKeyhole
 } from "lucide-react";
 import api from "../../services/api";
 import useAuthStore from "../../store/useAuthStore";
 import toast from "react-hot-toast";
 import Modal from "../../components/Modal/Modal";
-import { PageLoader, Spinner } from "../../components/Loader/Loader";
+import { PageLoader } from "../../components/Loader/Loader";
 import { formatDistanceToNow } from "date-fns";
 
 function SkillSelector({ label, skillType, currentSkills, allSkills, onSave }) {
@@ -114,6 +114,52 @@ function ReviewCard({ review }) {
   );
 }
 
+function ChangePassword({ onClose }) {
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const currentPassword = fields.get("currentPassword");
+    const newPassword = fields.get("newPassword");
+    if (newPassword !== fields.get("confirmation")) {
+      toast.error("New passwords must match");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await api.patch("/users/password", { currentPassword, newPassword });
+      toast.success("Password changed");
+      onClose();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not change password");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <label className="block text-sm font-medium">
+        Current password
+        <input className="input mt-1" type="password" name="currentPassword" autoComplete="current-password" required />
+      </label>
+      <label className="block text-sm font-medium">
+        New password
+        <input className="input mt-1" type="password" name="newPassword" autoComplete="new-password" minLength={12} required />
+      </label>
+      <label className="block text-sm font-medium">
+        Confirm new password
+        <input className="input mt-1" type="password" name="confirmation" autoComplete="new-password" minLength={12} required />
+      </label>
+      <button className="btn-primary w-full" type="submit" disabled={saving}>
+        {saving ? "Saving..." : "Save password"}
+      </button>
+    </form>
+  );
+}
+
 export default function ProfilePage() {
   const { id } = useParams();
   const { user: currentUser, updateUser } = useAuthStore();
@@ -124,6 +170,8 @@ export default function ProfilePage() {
   const [allSkills, setAllSkills] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editMode, setEditMode] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [openingChat, setOpeningChat] = useState(false);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
   const [requestModal, setRequestModal] = useState(false);
@@ -160,7 +208,7 @@ export default function ProfilePage() {
       setLoading(false);
     };
     load();
-  }, [userId]);
+  }, [userId, isOwn, navigate]);
 
   const saveProfile = async () => {
     setSaving(true);
@@ -210,11 +258,28 @@ export default function ProfilePage() {
     setSendingRequest(false);
   };
 
+  const openChat = async () => {
+    setOpeningChat(true);
+    try {
+      const { data } = await api.get(`/messages/conversation/${profile._id}`);
+      navigate(`/messages/${data.conversation._id}`);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not open messages");
+    } finally {
+      setOpeningChat(false);
+    }
+  };
+
   if (loading) return <PageLoader />;
   if (!profile) return null;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 animate-fade-in">
+      {isOwn && (
+        <Modal isOpen={passwordOpen} onClose={() => setPasswordOpen(false)} title="Change password">
+          {passwordOpen && <ChangePassword onClose={() => setPasswordOpen(false)} />}
+        </Modal>
+      )}
       {/* Profile Header */}
       <div className="card p-6 mb-6">
         <div className="flex flex-col sm:flex-row gap-6">
@@ -294,16 +359,21 @@ export default function ProfilePage() {
                     </div>
                   </div>
                   {isOwn ? (
-                    <button onClick={() => setEditMode(true)} className="btn-outline btn-sm gap-1.5">
-                      <Edit size={13} /> Edit Profile
-                    </button>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button onClick={() => setEditMode(true)} className="btn-outline btn-sm gap-1.5">
+                        <Edit size={13} /> Edit Profile
+                      </button>
+                      <button onClick={() => setPasswordOpen(true)} className="btn-outline btn-sm gap-1.5">
+                        <LockKeyhole size={13} /> Change Password
+                      </button>
+                    </div>
                   ) : (
                     <div className="flex gap-2">
                       <button onClick={() => setRequestModal(true)} className="btn-primary btn-sm gap-1.5">
                         <Zap size={13} /> Request Exchange
                       </button>
-                      <button className="btn-outline btn-sm gap-1.5">
-                        <MessageSquare size={13} /> Message
+                      <button onClick={openChat} disabled={openingChat} className="btn-outline btn-sm gap-1.5">
+                        <MessageSquare size={13} /> {openingChat ? "Opening..." : "Message"}
                       </button>
                     </div>
                   )}

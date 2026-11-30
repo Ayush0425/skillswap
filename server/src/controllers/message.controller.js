@@ -1,6 +1,7 @@
 import Message from "../models/Message.js";
 import Conversation from "../models/Conversation.js";
 import User from "../models/User.js";
+import { findMemberConversation, sendConversationMessage } from "../utils/chat.js";
 
 // @desc    Get or create a conversation with a user
 // @route   GET /api/messages/conversation/:userId
@@ -9,9 +10,13 @@ export const getOrCreateConversation = async (req, res, next) => {
   try {
     const otherUserId = req.params.userId;
 
+    if (req.user._id.equals(otherUserId)) {
+      return res.status(400).json({ success: false, message: "Choose another user" });
+    }
+
     // Check if user exists
     const otherUser = await User.findById(otherUserId);
-    if (!otherUser) {
+    if (!otherUser || otherUser.isBanned) {
       return res.status(404).json({ success: false, message: "User not found" });
     }
 
@@ -56,20 +61,19 @@ export const getConversations = async (req, res, next) => {
 // @access  Private
 export const getMessages = async (req, res, next) => {
   try {
-    const { page = 1, limit = 50 } = req.query;
-    const skip = (page - 1) * limit;
+    const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1));
+    const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 50));
 
-    // Verify user is a participant
-    const conversation = await Conversation.findById(req.params.conversationId);
-    if (!conversation || !conversation.participants.includes(req.user._id)) {
+    const conversation = await findMemberConversation(req.params.conversationId, req.user._id);
+    if (!conversation) {
       return res.status(403).json({ success: false, message: "Not authorized" });
     }
 
     const messages = await Message.find({ conversation: req.params.conversationId })
       .populate("sender", "name avatar")
       .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(parseInt(limit));
+      .skip((page - 1) * limit)
+      .limit(limit);
 
     // Mark messages as read
     await Message.updateMany(
@@ -95,26 +99,8 @@ export const getMessages = async (req, res, next) => {
 // @access  Private
 export const sendMessage = async (req, res, next) => {
   try {
-    const { conversationId, receiverId, content } = req.body;
-
-    const message = await Message.create({
-      conversation: conversationId,
-      sender: req.user._id,
-      receiver: receiverId,
-      content,
-    });
-
-    // Update conversation's last message
-    await Conversation.findByIdAndUpdate(conversationId, {
-      lastMessage: message._id,
-      lastMessageAt: new Date(),
-      $inc: { [`unreadCount.${receiverId}`]: 1 },
-    });
-
-    const populated = await Message.findById(message._id)
-      .populate("sender", "name avatar");
-
-    res.status(201).json({ success: true, message: populated });
+    const message = await sendConversationMessage(req.app.get("io"), req.user._id, req.body);
+    res.status(201).json({ success: true, message });
   } catch (error) {
     next(error);
   }

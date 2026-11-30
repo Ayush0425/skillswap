@@ -1,19 +1,50 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SkillSwap — Peer-to-Peer Skill Exchange Platform</title>
-    <meta
-      name="description"
-      content="Trade what you know, master what you desire. Discover peers, schedule 1-on-1 skill swaps, exchange time credits, and grow together without money."
-    />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  </head>
-  <body class="bg-white text-neutral-900 antialiased">
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<html lang="en" class="scroll-smooth">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Primary Meta Tags -->
+  <title>SkillSwap — Peer-to-Peer Skill Exchange Platform</title>
+  <meta name="title" content="SkillSwap — Peer-to-Peer Skill Exchange Platform" />
+  <meta name="description"
+    content="Trade what you know, master what you desire. Discover peers, schedule 1-on-1 skill swaps, exchange time credits, and grow together without money." />
+  <meta name="theme-color" content="#ffffff" />
+
+  <!-- Favicon & App Icons -->
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+  <!-- Open Graph / Social Sharing (WhatsApp, LinkedIn, Discord) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="SkillSwap" />
+  <meta property="og:title" content="SkillSwap — Peer-to-Peer Skill Exchange Platform" />
+  <meta property="og:description"
+    content="Trade what you know, master what you desire. Discover peers, schedule 1-on-1 skill swaps, and exchange time credits without money." />
+  <meta property="og:image" content="/og-preview.png" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="SkillSwap — Peer-to-Peer Skill Exchange Platform" />
+  <meta name="twitter:description"
+    content="Discover peers, schedule 1-on-1 skill swaps, and exchange time credits without money." />
+  <meta name="twitter:image" content="/og-preview.png" />
+
+  <!-- Google Fonts (Inter / Plus Jakarta Sans — remove if using local fonts) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+</head>
+
+<body class="min-h-screen bg-white text-neutral-900 antialiased selection:bg-neutral-900 selection:text-white">
+  <noscript>
+    <div style="padding: 2rem; text-align: center; font-family: sans-serif;">
+      You need to enable JavaScript to run SkillSwap.
+    </div>
+  </noscript>
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+
 </html>
