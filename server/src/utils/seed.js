@@ -96,38 +96,40 @@ const skills = [
   { name: "Economics", category: "Academic", description: "Micro and macroeconomics" },
 ];
 
-const adminUser = {
-  name: "Admin User",
-  email: "admin@skillswap.com",
-  password: "Admin@123456",
-  role: "admin",
-  bio: "SkillSwap platform administrator",
-};
-
 const seedDB = async () => {
-  try {
-    await connectDB();
-    console.log("🌱 Starting seed...");
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.SEED_ADMIN_PASSWORD;
+  if (Boolean(email) !== Boolean(password) || (password && password.length < 12)) {
+    throw new Error("Provide both SEED_ADMIN_EMAIL and a SEED_ADMIN_PASSWORD of at least 12 characters, or leave both blank.");
+  }
 
-    // Clear existing
-    await Skill.deleteMany();
-    await User.deleteOne({ email: adminUser.email });
-    console.log("🗑️  Cleared existing data");
+  await connectDB();
+  const { upsertedCount } = await Skill.bulkWrite(skills.map((skill) => ({
+    updateOne: {
+      filter: { name: skill.name },
+      update: { $setOnInsert: skill },
+      upsert: true,
+    },
+  })));
+  console.log(`Added ${upsertedCount} skills. Existing skills and users were preserved.`);
 
-    // Insert skills
-    await Skill.insertMany(skills);
-    console.log(`✅ Inserted ${skills.length} skills`);
-
-    // Create admin
-    await User.create(adminUser);
-    console.log("✅ Created admin user: admin@skillswap.com / Admin@123456");
-
-    console.log("\n🎉 Seed complete!");
-    process.exit(0);
-  } catch (error) {
-    console.error("❌ Seed failed:", error);
-    process.exit(1);
+  if (!email) return;
+  const existing = await User.findOne({ email }).select("role");
+  if (!existing) {
+    await User.create({ name: "SkillSwap Admin", email, password, role: "admin" });
+    console.log("Created the configured admin account.");
+  } else if (existing.role !== "admin") {
+    throw new Error("The seed admin email belongs to an existing member. Use a different email.");
+  } else {
+    console.log("The configured admin already exists. Its password was preserved.");
   }
 };
 
-seedDB();
+try {
+  await seedDB();
+} catch (error) {
+  console.error(`Seed failed: ${error.message}`);
+  process.exitCode = 1;
+} finally {
+  await mongoose.disconnect();
+}

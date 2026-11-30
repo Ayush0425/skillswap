@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Zap, Users, Calendar, Star, ArrowRight, TrendingUp,
-  BookOpen, Award, Clock, ChevronRight
+  Zap, Users, Calendar, ArrowRight, TrendingUp,
+  BookOpen, Award, ChevronRight, Wallet
 } from "lucide-react";
 import useAuthStore from "../../store/useAuthStore";
 import api from "../../services/api";
@@ -49,14 +49,13 @@ export default function DashboardPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 animate-fade-in">
-      {/* Welcome */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-display font-bold text-neutral-900">
-          Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"},{" "}
-          <span className="text-gradient">{user?.name?.split(" ")[0]}</span> 👋
-        </h1>
-        <p className="text-neutral-500 mt-1">Here's what's happening with your skill exchanges</p>
-      </div>
+      <header className="dashboard-welcome mb-7 flex flex-wrap items-center justify-between gap-5">
+        <div>
+          <h1 className="text-4xl sm:text-5xl">Welcome back{user?.name ? ", " + user.name.split(" ")[0] : ""}.</h1>
+          <p className="mt-2 text-sm text-primary-100">See your upcoming sessions and new exchange requests.</p>
+        </div>
+        <Link to="/credits" className="btn-outline"><Wallet size={17} /> {user?.skillCredits ?? 0} credits <ArrowRight size={15} /></Link>
+      </header>
 
       {/* Profile completion banner */}
       {!isProfileComplete && (
@@ -77,14 +76,7 @@ export default function DashboardPage() {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <StatCard
-          icon={Star}
-          label="Skill Credits"
-          value={user?.skillCredits || 0}
-          color="text-amber-500"
-          bg="bg-amber-50"
-        />
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
         <StatCard
           icon={Calendar}
           label="Total Sessions"

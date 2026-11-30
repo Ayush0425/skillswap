@@ -21,9 +21,13 @@ const io = new Server(httpServer, {
 
 // Setup socket handlers
 setupSocket(io);
+app.set("io", io);
 
 // Start server
 const startServer = async () => {
+  if (process.env.JWT_SECRET?.length < 32 || !process.env.JWT_SECRET?.trim()) {
+    throw new Error("Set JWT_SECRET in server/.env to a random value of at least 32 characters.");
+  }
   await connectDB();
 
   httpServer.listen(PORT, () => {
@@ -37,7 +41,15 @@ const startServer = async () => {
   });
 };
 
-startServer();
+startServer().catch((error) => {
+  console.error(`SkillSwap could not start: ${error.message}`);
+  process.exit(1);
+});
+
+httpServer.on("error", (error) => {
+  console.error(`SkillSwap could not listen on port ${PORT}: ${error.code || error.message}`);
+  process.exit(1);
+});
 
 // Handle unhandled rejections
 process.on("unhandledRejection", (err) => {

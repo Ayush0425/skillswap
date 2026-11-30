@@ -19,9 +19,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const isEntryRequest = ["/auth/login", "/auth/register"].includes(error.config?.url);
+    if (error.response?.status === 401 && !isEntryRequest) {
       localStorage.removeItem("token");
-      window.location.href = "/login";
+      localStorage.removeItem("skillswap-auth");
+      if (window.location.pathname !== "/login") window.location.replace("/login");
     }
     return Promise.reject(error);
   }

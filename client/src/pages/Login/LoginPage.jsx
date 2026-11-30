@@ -24,7 +24,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-gradient-hero flex">
       {/* Left panel */}
-      <div className="hidden lg:flex flex-col justify-between w-1/2 bg-gradient-to-br from-primary-600 to-primary-800 p-12 text-white">
+      <div className="hidden lg:flex flex-col justify-between w-1/2 bg-primary-900 p-12 text-white">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
             <Zap size={20} className="fill-white text-white" />
@@ -42,19 +42,7 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            {[
-              { label: "Active Learners", value: "2,400+" },
-              { label: "Skills Available", value: "65+" },
-              { label: "Sessions Done", value: "4,200+" },
-              { label: "Avg. Rating", value: "4.8 ⭐" },
-            ].map(({ label, value }) => (
-              <div key={label} className="bg-white/10 rounded-2xl p-4">
-                <p className="text-2xl font-bold">{value}</p>
-                <p className="text-primary-200 text-sm mt-1">{label}</p>
-              </div>
-            ))}
-          </div>
+
         </div>
 
         <p className="text-primary-300 text-sm">
@@ -80,7 +68,7 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="label">Email address</label>
+              <label className="label" htmlFor="email">Email address</label>
               <input
                 id="email"
                 type="email"
@@ -94,12 +82,7 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="label mb-0">Password</label>
-                <Link to="/forgot-password" className="text-xs text-primary-600 hover:text-primary-700">
-                  Forgot password?
-                </Link>
-              </div>
+              <label className="label" htmlFor="password">Password</label>
               <div className="relative">
                 <input
                   id="password"
@@ -132,12 +115,6 @@ export default function LoginPage() {
               )}
             </button>
           </form>
-
-          {/* Demo credentials */}
-          <div className="mt-4 p-3 bg-amber-50 rounded-xl border border-amber-100">
-            <p className="text-xs text-amber-700 font-medium">Demo credentials:</p>
-            <p className="text-xs text-amber-600 mt-0.5">admin@skillswap.com / Admin@123456</p>
-          </div>
 
           <p className="text-center text-sm text-neutral-500 mt-6">
             Don't have an account?{" "}

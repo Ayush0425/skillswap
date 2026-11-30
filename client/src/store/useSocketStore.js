@@ -5,13 +5,19 @@ const useSocketStore = create((set, get) => ({
   socket: null,
   onlineUsers: [],
 
-  connect: (userId) => {
+  connect: () => {
+    // If already connected, do not re-create
+    const existing = get().socket;
+    if (existing) return;
+
     const socket = io(import.meta.env.VITE_SOCKET_URL || "http://localhost:5000", {
       withCredentials: true,
+      auth: (callback) => callback({ token: localStorage.getItem("token") }),
+      transports: ["websocket", "polling"],
     });
 
-    socket.on("connect", () => {
-      socket.emit("user_online", userId);
+    socket.on("initial_online_users", (users) => {
+      set({ onlineUsers: users || [] });
     });
 
     socket.on("user_status_change", ({ userId: uid, status }) => {
@@ -22,6 +28,10 @@ const useSocketStore = create((set, get) => ({
           return { onlineUsers: state.onlineUsers.filter((id) => id !== uid) };
         }
       });
+    });
+
+    socket.on("connect_error", (err) => {
+      console.warn("Socket connection error:", err.message);
     });
 
     set({ socket });
@@ -36,7 +46,8 @@ const useSocketStore = create((set, get) => ({
   },
 
   isOnline: (userId) => {
-    return get().onlineUsers.includes(userId);
+    if (!userId) return false;
+    return get().onlineUsers.includes(userId.toString());
   },
 }));
 

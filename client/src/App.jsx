@@ -61,7 +61,7 @@ function AppLayout({ children }) {
   const hideNavbar = ["/login", "/register"].includes(location.pathname);
 
   return (
-    <div className="min-h-screen bg-neutral-50/40 flex flex-col">
+    <div className="min-h-screen bg-stone-50 flex flex-col">
       {!hideNavbar && <Navbar />}
       <main className="flex-1">{children}</main>
     </div>

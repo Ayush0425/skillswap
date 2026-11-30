@@ -15,6 +15,8 @@ import reviewRoutes from "./routes/review.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import messageRoutes from "./routes/message.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
+import topupRoutes from "./routes/topup.routes.js";
+import { topupWebhook } from "./controllers/topup.controller.js";
 
 import errorHandler from "./middleware/error.middleware.js";
 
@@ -26,6 +28,9 @@ app.use(cors({
   origin: process.env.CLIENT_URL || "http://localhost:5173",
   credentials: true,
 }));
+
+// Razorpay signs the original body, so this route runs before JSON parsing.
+app.post("/api/credits/webhook", express.raw({ type: "application/json", limit: "64kb" }), topupWebhook);
 
 // Rate limiting
 const limiter = rateLimit({
@@ -41,7 +46,7 @@ const authLimiter = rateLimit({
   max: 20,
   message: "Too many login attempts, please try again after 15 minutes",
 });
-app.use("/api/auth", authLimiter);
+app.use(["/api/auth/login", "/api/auth/register", "/api/users/password"], authLimiter);
 
 // Body parsing
 app.use(express.json({ limit: "10mb" }));
@@ -69,9 +74,10 @@ app.use("/api/reviews", reviewRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/credits", topupRoutes);
 
 // 404
-app.use("*", (req, res) => {
+app.use((req, res) => {
   res.status(404).json({ success: false, message: "Route not found" });
 });
 
