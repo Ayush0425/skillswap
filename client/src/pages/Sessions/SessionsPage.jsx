@@ -111,14 +111,38 @@ function DisputeModal({ isOpen, onClose, session, onUpdate }) {
 function SessionCard({ session, userId, onUpdate, onOpenVideo }) {
   const [loading, setLoading] = useState(false);
   const [showDisputeModal, setShowDisputeModal] = useState(false);
+  const [showReview, setShowReview] = useState(false);
+  const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [submittingReview, setSubmittingReview] = useState(false);
 
   const isTeacher = session.teacher?._id === userId || session.teacher === userId;
   const isLearner = session.learner?._id === userId || session.learner === userId;
   const other = isTeacher ? session.learner : session.teacher;
+  const hasReviewed = reviewSubmitted || (isTeacher ? session.teacherReviewed : session.learnerReviewed);
   const statusConf = STATUS_CONFIG[session.status] || STATUS_CONFIG.scheduled;
   const StatusIcon = statusConf.icon;
 
   const sessionDate = new Date(session.date);
+
+  const submitReview = async (event) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setSubmittingReview(true);
+    try {
+      await api.post("/reviews", {
+        sessionId: session._id,
+        rating: Number(fields.get("rating")),
+        comment: fields.get("comment").trim(),
+      });
+      setReviewSubmitted(true);
+      setShowReview(false);
+      toast.success("Review submitted");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not submit your review. Please try again.");
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   // Confirm endpoint (Dual confirmation)
   const confirm = async () => {
@@ -316,13 +340,47 @@ function SessionCard({ session, userId, onUpdate, onOpenVideo }) {
           <span className="text-xs text-emerald-700 font-medium flex items-center gap-1">
             <CheckCircle size={14} /> +1 Skill Credit Settled
           </span>
-          <Link
-            to={`/review/${session._id}`}
-            className="btn-outline btn-sm gap-1.5 text-xs"
-          >
-            Leave Review ⭐
-          </Link>
+          {(isTeacher || isLearner) && (hasReviewed ? (
+            <span className="text-xs font-medium text-neutral-600">Review submitted</span>
+          ) : !showReview && (
+            <button
+              type="button"
+              onClick={() => setShowReview(true)}
+              className="btn-outline btn-sm gap-1.5 text-xs"
+            >
+              Leave Review
+            </button>
+          ))}
         </div>
+      )}
+
+      {session.status === "completed" && showReview && !hasReviewed && (
+        <form onSubmit={submitReview} className="space-y-4 rounded-xl border border-neutral-200 p-4">
+          <h3 className="font-semibold text-neutral-900">Review {other?.name || "your session partner"}</h3>
+          <div>
+            <label htmlFor={`rating-${session._id}`} className="block text-sm font-medium">Rating</label>
+            <select id={`rating-${session._id}`} name="rating" defaultValue="" className="input mt-1" required>
+              <option value="" disabled>Select a rating</option>
+              <option value="5">5 stars</option>
+              <option value="4">4 stars</option>
+              <option value="3">3 stars</option>
+              <option value="2">2 stars</option>
+              <option value="1">1 star</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor={`comment-${session._id}`} className="block text-sm font-medium">Comment (optional)</label>
+            <textarea id={`comment-${session._id}`} name="comment" rows={4} maxLength={1000} className="input mt-1" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={submittingReview} className="btn-primary btn-sm">
+              {submittingReview ? "Submitting…" : "Submit Review"}
+            </button>
+            <button type="button" disabled={submittingReview} onClick={() => setShowReview(false)} className="btn-outline btn-sm">
+              Cancel
+            </button>
+          </div>
+        </form>
       )}
 
       {/* Dispute Modal */}
