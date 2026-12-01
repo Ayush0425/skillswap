@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Check, X, Clock, Users, Calendar } from "lucide-react";
+import { Check, X, Clock, Users, Calendar, MessageSquare } from "lucide-react";
 import api from "../../services/api";
 import toast from "react-hot-toast";
 import { CardSkeleton } from "../../components/Loader/Loader";
@@ -16,6 +16,8 @@ const STATUS_CONFIG = {
 
 function RequestCard({ request, type, onUpdate, onSchedule }) {
   const [loading, setLoading] = useState(false);
+  const [openingChat, setOpeningChat] = useState(false);
+  const navigate = useNavigate();
   const isReceived = type === "received";
   const other = isReceived ? request.requester : request.recipient;
 
@@ -56,6 +58,18 @@ function RequestCard({ request, type, onUpdate, onSchedule }) {
   };
 
   const status = STATUS_CONFIG[request.status] || STATUS_CONFIG.pending;
+
+  const openChat = async () => {
+    setOpeningChat(true);
+    try {
+      const { data } = await api.get(`/messages/conversation/${other._id}`);
+      navigate(`/messages/${data.conversation._id}`);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not open the conversation");
+    } finally {
+      setOpeningChat(false);
+    }
+  };
 
   return (
     <div className="card p-5 animate-fade-in">
@@ -141,12 +155,15 @@ function RequestCard({ request, type, onUpdate, onSchedule }) {
       )}
 
       {request.status === "accepted" && (
-        <div className="mt-4 pt-4 border-t border-neutral-100 flex gap-2">
+        <div className="mt-4 pt-4 border-t border-neutral-100 flex flex-wrap gap-2">
           <button
             onClick={() => onSchedule(request)}
             className="btn-primary btn-sm flex-1 flex items-center justify-center gap-1.5 shadow-sm"
           >
             <Calendar size={14} /> Schedule Session
+          </button>
+          <button type="button" onClick={openChat} disabled={openingChat} className="btn-outline btn-sm gap-1.5">
+            <MessageSquare size={14} /> {openingChat ? "Opening…" : "Message"}
           </button>
           <Link to="/sessions" className="btn-outline btn-sm">
             View Sessions
