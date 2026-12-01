@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { Send, ArrowLeft } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../../services/api";
@@ -165,7 +165,13 @@ export default function MessagesPage() {
           {conversations.length === 0 ? (
             <div className="p-6 text-center">
               <p className="text-sm text-neutral-500">No conversations yet</p>
-              <p className="text-xs text-neutral-400 mt-1">Accept a request to start chatting</p>
+              <p className="mt-1 text-xs text-neutral-600">
+                Choose Message on a member’s profile or an accepted request.
+              </p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                <Link to="/discover" className="btn-outline btn-sm">Find members</Link>
+                <Link to="/requests" className="btn-outline btn-sm">View requests</Link>
+              </div>
             </div>
           ) : (
             <ConversationList
