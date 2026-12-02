@@ -46,7 +46,7 @@ export default function LoginPage() {
         </div>
 
         <p className="text-primary-300 text-sm">
-          © 2024 SkillSwap — Learn. Teach. Grow.
+          © {new Date().getFullYear()} SkillSwap — Learn. Teach. Grow.
         </p>
       </div>
 
