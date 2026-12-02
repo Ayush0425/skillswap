@@ -82,7 +82,7 @@ export default function RegisterPage() {
           </div>
         </div>
 
-        <p className="text-primary-300 text-sm">© 2024 SkillSwap</p>
+        <p className="text-primary-300 text-sm">© {new Date().getFullYear()} SkillSwap</p>
       </div>
 
       {/* Right */}
