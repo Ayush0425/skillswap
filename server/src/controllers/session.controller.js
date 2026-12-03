@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import Session from "../models/Session.js";
+import Session, { activeSessionStatuses as activeStatuses, unresolvedSessionStatuses } from "../models/Session.js";
 import SkillRequest from "../models/SkillRequest.js";
 import User from "../models/User.js";
 import CreditTransaction from "../models/CreditTransaction.js";
@@ -12,8 +12,6 @@ import {
 } from "../utils/time.js";
 import { runInTransaction } from "../utils/transaction.js";
 import { generateMeetingLink } from "../utils/meeting.js";
-
-const activeStatuses = ["scheduled", "in_progress"];
 
 const sessionError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
@@ -215,6 +213,14 @@ export const createSession = async (req, res, next) => {
         if (doIntervalsOverlap(startMinutes, endMinutes, bookedStart, bookedEnd)) {
           throw sessionError(409, `A participant already has a session from ${booked.startTime} to ${booked.endTime} on this date.`);
         }
+      }
+
+      const unresolvedSession = await Session.exists({
+        request: requestId,
+        status: { $in: unresolvedSessionStatuses },
+      }).session(dbSession);
+      if (unresolvedSession) {
+        throw sessionError(409, "Finish or resolve the existing session before booking another for this exchange.");
       }
 
       const lockedLearner = await User.findOneAndUpdate(

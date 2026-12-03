@@ -86,7 +86,11 @@ function BookingForm({ request, onClose, onSuccess }) {
 
 export default function ScheduleSessionModal({ isOpen, onClose, request, onSuccess }) {
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Book a session">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={request?.sessionStatus === "completed" ? "Book another session" : "Book a session"}
+    >
       {isOpen && request && <BookingForm key={request._id} request={request} onClose={onClose} onSuccess={onSuccess} />}
     </Modal>
   );

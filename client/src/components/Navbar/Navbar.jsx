@@ -61,9 +61,7 @@ export default function Navbar() {
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
           <Link to={isAuthenticated ? "/dashboard" : "/"} className="flex items-center gap-2.5 flex-shrink-0">
-            <div className="w-8 h-8 bg-primary-700 rounded-xl flex items-center justify-center shadow-sm">
-              <Zap size={16} className="text-white fill-white" />
-            </div>
+            <img src="/favicon.svg" alt="" width={32} height={32} />
             <span className="font-display font-bold text-xl text-neutral-900 tracking-tight">
               Skill<span className="text-primary-600">Swap</span>
             </span>

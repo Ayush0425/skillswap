@@ -14,6 +14,13 @@ const STATUS_CONFIG = {
   cancelled: { label: "Cancelled", className: "badge-neutral" },
 };
 
+const SESSION_STATUS = {
+  scheduled:   { label: "Session scheduled", className: "badge-primary" },
+  in_progress: { label: "Session in progress", className: "badge-warning" },
+  disputed:    { label: "Session disputed", className: "badge-danger" },
+  completed:   { label: "Completed", className: "badge-success" },
+};
+
 function RequestCard({ request, type, onUpdate, onSchedule }) {
   const [loading, setLoading] = useState(false);
   const [openingChat, setOpeningChat] = useState(false);
@@ -57,7 +64,10 @@ function RequestCard({ request, type, onUpdate, onSchedule }) {
     setLoading(false);
   };
 
-  const status = STATUS_CONFIG[request.status] || STATUS_CONFIG.pending;
+  const sessionStatus = SESSION_STATUS[request.sessionStatus];
+  const completed = request.sessionStatus === "completed";
+  const canBook = !sessionStatus || completed;
+  const status = sessionStatus || STATUS_CONFIG[request.status] || STATUS_CONFIG.pending;
 
   const openChat = async () => {
     setOpeningChat(true);
@@ -156,12 +166,15 @@ function RequestCard({ request, type, onUpdate, onSchedule }) {
 
       {request.status === "accepted" && (
         <div className="mt-4 pt-4 border-t border-neutral-100 flex flex-wrap gap-2">
-          <button
-            onClick={() => onSchedule(request)}
-            className="btn-primary btn-sm flex-1 flex items-center justify-center gap-1.5 shadow-sm"
-          >
-            <Calendar size={14} /> Schedule Session
-          </button>
+          {canBook && (
+            <button
+              type="button"
+              onClick={() => onSchedule(request)}
+              className="btn-primary btn-sm flex-1 flex items-center justify-center gap-1.5 shadow-sm"
+            >
+              <Calendar size={14} /> {completed ? "Book another session" : "Schedule Session"}
+            </button>
+          )}
           <button type="button" onClick={openChat} disabled={openingChat} className="btn-outline btn-sm gap-1.5">
             <MessageSquare size={14} /> {openingChat ? "Opening…" : "Message"}
           </button>
@@ -179,18 +192,29 @@ export default function RequestsPage() {
   const [tab, setTab] = useState("received");
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [schedulingRequest, setSchedulingRequest] = useState(null);
+  const [version, setVersion] = useState(0);
 
-  const loadRequests = async () => {
+  const refreshRequests = () => setVersion((current) => current + 1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
-    try {
-      const { data } = await api.get(`/requests?type=${tab}`);
-      setRequests(data.requests);
-    } catch {}
-    setLoading(false);
-  };
-
-  useEffect(() => { loadRequests(); }, [tab]);
+    setError("");
+    api.get(`/requests?type=${tab}`, { signal })
+      .then(({ data }) => {
+        if (!signal.aborted) setRequests(data.requests);
+      })
+      .catch(() => {
+        if (!signal.aborted) setError("Could not load your requests. Please try again.");
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [tab, version]);
 
   const tabs = [
     { key: "received", label: "Received", icon: Users },
@@ -225,6 +249,13 @@ export default function RequestsPage() {
           <CardSkeleton />
           <CardSkeleton />
         </div>
+      ) : error ? (
+        <div className="card p-6 text-center">
+          <p role="alert">{error}</p>
+          <button type="button" className="btn-outline btn-sm mt-3" onClick={refreshRequests}>
+            Retry
+          </button>
+        </div>
       ) : requests.length === 0 ? (
         <div className="card p-12 text-center">
           <Users size={40} className="text-neutral-200 mx-auto mb-4" />
@@ -247,7 +278,7 @@ export default function RequestsPage() {
               key={req._id}
               request={req}
               type={tab}
-              onUpdate={loadRequests}
+              onUpdate={refreshRequests}
               onSchedule={(r) => setSchedulingRequest(r)}
             />
           ))}

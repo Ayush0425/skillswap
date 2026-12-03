@@ -1,5 +1,8 @@
 import SkillRequest from "../models/SkillRequest.js";
 import Notification from "../models/Notification.js";
+import Session, { unresolvedSessionStatuses } from "../models/Session.js";
+
+const sessionPriority = ["disputed", "in_progress", "scheduled", "completed"];
 
 // @desc    Send a skill exchange request
 // @route   POST /api/requests
@@ -79,9 +82,30 @@ export const getRequests = async (req, res, next) => {
       .populate("recipient", "name avatar rating")
       .populate("skillOffered", "name category")
       .populate("skillWanted", "name category")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
-    res.status(200).json({ success: true, count: requests.length, requests });
+    const acceptedIds = requests.filter((request) => request.status === "accepted").map((request) => request._id);
+    const sessionStates = acceptedIds.length ? await Session.aggregate([
+      {
+        $match: {
+          request: { $in: acceptedIds },
+          $or: [{ learner: req.user._id }, { teacher: req.user._id }],
+          status: { $in: [...unresolvedSessionStatuses, "completed"] },
+        },
+      },
+      { $group: { _id: "$request", statuses: { $addToSet: "$status" } } },
+    ]) : [];
+    const statesByRequest = new Map(sessionStates.map(({ _id, statuses }) => [
+      _id.toString(),
+      sessionPriority.find((state) => statuses.includes(state)),
+    ]));
+    const requestsWithSessionStatus = requests.map((request) => ({
+      ...request,
+      sessionStatus: statesByRequest.get(request._id.toString()) ?? null,
+    }));
+
+    res.status(200).json({ success: true, count: requests.length, requests: requestsWithSessionStatus });
   } catch (error) {
     next(error);
   }

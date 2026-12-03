@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, Zap, ArrowRight } from "lucide-react";
+import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import useAuthStore from "../../store/useAuthStore";
 import toast from "react-hot-toast";
 
@@ -26,9 +26,7 @@ export default function LoginPage() {
       {/* Left panel */}
       <div className="hidden lg:flex flex-col justify-between w-1/2 bg-primary-900 p-12 text-white">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
-            <Zap size={20} className="fill-white text-white" />
-          </div>
+          <img src="/favicon.svg" alt="" width={40} height={40} />
           <span className="font-display font-bold text-2xl">SkillSwap</span>
         </div>
 
@@ -55,9 +53,7 @@ export default function LoginPage() {
         <div className="w-full max-w-md animate-slide-up">
           {/* Mobile logo */}
           <div className="flex items-center gap-2 mb-8 lg:hidden">
-            <div className="w-9 h-9 bg-gradient-to-br from-primary-500 to-accent-500 rounded-xl flex items-center justify-center">
-              <Zap size={16} className="text-white fill-white" />
-            </div>
+            <img src="/favicon.svg" alt="" width={36} height={36} />
             <span className="font-display font-bold text-xl">SkillSwap</span>
           </div>
 
