@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
 
+export const activeSessionStatuses = ["scheduled", "in_progress"];
+export const unresolvedSessionStatuses = [...activeSessionStatuses, "disputed"];
+
 const sessionSchema = new mongoose.Schema(
   {
     teacher: {
@@ -117,6 +120,7 @@ const sessionSchema = new mongoose.Schema(
 sessionSchema.index({ teacher: 1, date: 1, status: 1 });
 sessionSchema.index({ learner: 1, date: 1, status: 1 });
 sessionSchema.index({ autoReleaseAt: 1, status: 1 });
+sessionSchema.index({ request: 1, status: 1 });
 
 const Session = mongoose.model("Session", sessionSchema);
 export default Session;
