@@ -1,127 +1,69 @@
-# ⚡ SkillSwap — Peer-to-Peer Skill Exchange Platform
+# SkillSwap
 
-**SkillSwap** is a full-stack peer-to-peer knowledge and skill-sharing platform where community members trade what they know to learn what they desire. Using a time-banking **Skill Credits** economy, users can discover complementary matches, schedule 1-on-1 sessions, chat in real time, review each other, and level up without spending money.
+SkillSwap is a peer-to-peer learning app. Teach someone a skill you know, earn a credit, and spend it on a session with another member. For example, you can teach Excel to one person and use the credit to learn JavaScript from someone else.
 
----
+**[Try the live app](https://skillswap-ayush-raj.vercel.app/)** · **[Set up locally](#run-locally)** · **[Share feedback](https://github.com/Ayush0425/skillswap/issues)**
 
-## 🚀 Key Features
+## Take a look
 
-- **Smart Match Engine**: Matches users based on reciprocal skills (User A wants to learn what User B teaches, and vice versa) with quantified match score percentages.
-- **Skill Credits Economy**: 
-  - Every new member starts with **5 Skill Credits**.
-  - Earn **+1 Credit** whenever you teach a verified 1-on-1 session.
-  - Spend **1 Credit** to book a 30-minute session. Credits have no expiry.
-  - Optional Razorpay top-ups add **5 credits for ₹99** when checkout is configured.
-- **Real-Time Messaging**: Real-time 1-on-1 chat powered by **Socket.io** with live typing indicators and online/offline status tracking.
-- **Session Scheduling**: Request a swap, then book, cancel, or complete a 1-on-1 session with direct video call link integration.
-- **Community Ratings & Reviews**: Leave star ratings and written feedback after completed sessions to build community reputation and unlock Gold/Silver badges.
-- **Admin Control Center**: Monitor platform analytics (active sessions, user counts, completion rates), manage user accounts (suspend/reinstate), and resolve moderation flags.
-- **Responsive & Modern UI**: Built with Tailwind CSS, custom design tokens, micro-animations, toast notifications (`react-hot-toast`), and mobile-responsive layouts.
+![SkillSwap homepage introducing peer-to-peer skill exchange](./skillswap-home.png)
 
----
+![Sent exchanges showing one completed session with a follow-up booking button and one scheduled session](./skillswap-requests.png)
 
-## 🛠️ Architecture & Tech Stack
+The Requests screenshot uses fictional demo accounts.
 
-### Client (`/client`)
-- **React 19** + **Vite 8**
-- **Tailwind CSS 3** (Custom design tokens, HSL colors, animations, responsive grid)
-- **Zustand** (Persistent auth state & socket state)
-- **React Router v7** (Protected routes, admin guards, and dynamic parameter routing)
-- **Socket.io Client** (Bi-directional real-time communication)
-- **Lucide React** (Modern iconography)
-- **date-fns** & **react-hot-toast**
+## Try the exchange flow
 
-### Server (`/server`)
-- **Node.js** + **Express.js** (ES Modules)
-- **MongoDB** + **Mongoose** (Relational-style document schemas with indexing)
-- **Socket.io** (Room-based instant messaging and notifications)
-- **JWT Authentication** + **bcryptjs** (Password hashing & secure cookies/bearer tokens)
-- **Express Rate Limiter** & **Helmet** (Security best practices)
+1. Create an account and add skills you can teach and skills you want to learn.
+2. Open Matches to find people whose skills complement yours. Send an exchange request.
+3. Once the request is accepted, open a chat or book a 30-minute session. New accounts get five credits, and booking holds one available learner credit.
+4. Join with the session's Jitsi link. Confirm completion to settle the credit, then leave a review or book a separate follow-up from Requests.
 
----
+Two accounts are needed to try both sides. A regular browser window and a private window let you test on one device.
 
-## 📂 Project Structure
+## What the app does
 
-```
-Skillswap/
-├── client/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── Navbar/          # Responsive navigation bar with notifications & balance
-│   │   │   ├── Modal/           # Accessible animated dialog modal
-│   │   │   └── Loader/          # Skeleton cards, page loaders, spinners
-│   │   ├── pages/
-│   │   │   ├── Landing/         # Public marketing page & feature showcase
-│   │   │   ├── Login/           # Split-screen sign-in
-│   │   │   ├── Register/        # Account creation with password strength meter
-│   │   │   ├── Dashboard/       # Overview of upcoming sessions, stats & quick actions
-│   │   │   ├── Discover/        # Skill catalog, category filters & peer search
-│   │   │   ├── Matches/         # Algorithmic reciprocal match recommendations
-│   │   │   ├── Requests/        # Incoming/outgoing swap requests management
-│   │   │   ├── Sessions/        # Session schedule, calendar links, completion actions
-│   │   │   ├── Messages/        # Socket.io real-time chat interface
-│   │   │   ├── Notifications/   # In-app notifications feed
-│   │   │   ├── Profile/         # Skill management, reviews, bio & exchange booking
-│   │   │   ├── Credits/         # Time credits ledger & reputation badge tiers
-│   │   │   └── Admin/           # Admin dashboard, user table & moderation reports
-│   │   ├── services/
-│   │   │   └── api.js           # Axios instance with auth interceptors
-│   │   ├── store/
-│   │   │   ├── useAuthStore.js  # Zustand auth store with localStorage persistence
-│   │   │   └── useSocketStore.js# Socket.io connection and presence manager
-│   │   ├── App.jsx              # Main router configuration & route guards
-│   │   └── index.css            # Base stylesheet with design tokens & utilities
-│   └── package.json
-│
-└── server/
-    ├── src/
-    │   ├── config/              # MongoDB connection & environment settings
-    │   ├── controllers/         # Express controllers (auth, user, skill, match, session, message, admin)
-    │   ├── middleware/          # Auth JWT verify, admin verification, error handling
-    │   ├── models/              # Mongoose models (User, Skill, Request, Session, Message, Review, Report)
-    │   ├── routes/              # Express API route declarations
-    │   ├── sockets/             # Socket.io connection & event handlers
-    │   ├── utils/               # Database seed script, meeting links, credit transactions
-    │   ├── app.js               # Express app configuration & middleware
-    │   └── server.js            # HTTP + Socket.io server bootstrap
-    ├── .env.example             # Server configuration template
-    └── package.json
+- **Skill matching.** Ranks peers by skills offered and wanted, availability overlap, rating, and shared language.
+- **Booking and credits.** Uses MongoDB transactions to keep credit holds, refunds, and settlements consistent. A completed exchange stays in history, and the same request can be used to book a follow-up.
+- **Messaging.** Uses Socket.IO for live chat, typing indicators, and presence. MongoDB stores conversation history.
+- **Video and reviews.** Opens a Jitsi room for the session and lets participants review each other after completion.
+
+The public Jitsi embed is meant for demos. **Open in Tab** opens the meeting directly with the provider. The exchange flow works with earned credits. Razorpay checkout is optional and needs separate configuration.
+
+## Stack
+
+| Layer | Tools |
+| --- | --- |
+| Frontend | React, Vite, Tailwind CSS, Zustand |
+| Backend | Node.js, Express, Socket.IO, JWT |
+| Data | MongoDB, Mongoose |
+| Deployment | Vercel frontend, Render API, MongoDB Atlas |
+
+## Run locally
+
+Use Node.js **22.12+**, npm, and MongoDB Atlas or a local MongoDB replica set. Booking and credit settlement use multi-document transactions.
+
+Clone the repository, then copy [server/.env.example](server/.env.example) to `server/.env`. Fill in `MONGO_URI` and set a strong `JWT_SECRET`. Copy [client/.env.example](client/.env.example) to `client/.env` to use the local API and socket defaults.
+
+In the first terminal, from the repository root:
+
+```bash
+cd server
+npm ci
+npm run seed
+npm run dev
 ```
 
----
+In a second terminal, from the repository root:
 
-## Quickstart
+```bash
+cd client
+npm ci
+npm run dev
+```
 
-See the [setup and demo guide](BACKEND_SETUP_GUIDE.md) for the database configuration, full local setup, and suggested submission walkthrough.
+Open [localhost:5173](http://localhost:5173). The seed populates the skill catalog. See the [backend setup guide](BACKEND_SETUP_GUIDE.md) for the database, optional admin setup, and deployment configuration.
 
-After configuring `server/.env`, use two terminals from the project folder:
+## Credits
 
-- Backend: `cd server`, `npm ci`, `npm run seed`, and `npm run dev`.
-- Frontend: `cd client`, `npm ci`, and `npm run dev`.
-
-Open [SkillSwap](http://localhost:5173). New member accounts begin with five Skill Credits. The optional admin account is created from credentials you supply locally.
-
----
-
-## 🛡️ API Endpoints Summary
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/auth/register` | Register new user account |
-| `POST` | `/api/auth/login` | Log in and receive JWT token |
-| `GET` | `/api/auth/me` | Fetch authenticated user profile |
-| `GET` | `/api/skills` | List all available skills & categories |
-| `GET` | `/api/matches` | Get algorithmic complementary skill matches |
-| `GET` | `/api/users` | Search and filter user profiles |
-| `GET` | `/api/users/me/credits` | View recent credit activity |
-| `POST` | `/api/requests` | Propose a skill swap request |
-| `GET` | `/api/sessions` | List scheduled & completed swap sessions |
-| `PATCH` | `/api/sessions/:id/complete`| Mark session complete & transfer skill credits |
-| `GET` | `/api/messages/:id` | Fetch conversation message history |
-| `GET` | `/api/admin/stats` | Admin platform analytics & metrics |
-| `PATCH` | `/api/admin/users/:id/ban` | Suspend or reinstate user account |
-
----
-
-## 📄 License
-ISC License. Built for seamless peer-to-peer knowledge sharing.
+Built by Ayush Raj and Arjun Jangid as a BCA major project at JECRC University.
